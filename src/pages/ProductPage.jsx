@@ -115,6 +115,7 @@ function Grid({ items, cardClass = 'card' }) {
 export default function ProductPage({ p }) {
   return (
     <>
+      <a className="skip" href="#main">Skip to content</a>
       <ScrollProgress />
       <Nav />
       <main id="main">

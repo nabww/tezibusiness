@@ -148,9 +148,9 @@ export default function Insights() {
   return (
     <section className="insights" id="insights" aria-labelledby="insights-title">
       <div className="wrap center">
-        <Reveal as="span" className="ai-badge"><Spark />Analytics + AI</Reveal>
+        <Reveal as="span" className="ai-badge"><Spark />Super intelligence (AI)</Reveal>
         <Reveal as="h2" id="insights-title" delay={0.06} blur>Your data, finally making sense.</Reveal>
-        <Reveal as="p" className="lede" delay={0.12}>Every sale, refill and transfer your system records tells you something. We turn it into clear dashboards and AI-powered suggestions: what to restock, who to win back, where margin is slipping. Decisions made on evidence, not on gut feel.</Reveal>
+        <Reveal as="p" className="lede" delay={0.12}>Every sale, refill and transfer your system records tells you something. We turn it into clear dashboards and suggestions powered by super intelligence (AI): what to restock, who to win back, where margin is slipping. Decisions made on evidence, not on gut feel.</Reveal>
 
         <div className="stage" ref={wrapRef}>
           <motion.div style={{ rotateX: enterRotate, scale: enterScale, y: enterY }} className="stage-in">
@@ -192,7 +192,7 @@ export default function Insights() {
 
         <div className="pillars">
           {[['bars', '01 · See', 'Dashboards in your language', 'Built around the numbers you actually run on: kilos, cylinders, branches, accounts. Not a generic template.'],
-            ['spark', '02 · Understand', 'AI that explains itself', 'Every suggestion shows the data behind it, so you can see why before you act.'],
+            ['spark', '02 · Understand', 'Super intelligence, explained', 'Every suggestion shows the data behind it, so you can see why before you act.'],
             ['shield', '03 · Decide', 'You stay in control', 'Nothing changes on its own. You approve every move, and each month we go through the trends with you.']].map(([ic, k, h, p], i) => (
             <Reveal key={k} className="pillar" delay={i * 0.08}>
               <motion.span className="ic" aria-hidden="true" whileHover={{ rotate: -10, scale: 1.1 }}>{ic === 'spark' ? <Spark /> : ICONS[ic]}</motion.span>

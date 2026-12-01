@@ -3,7 +3,7 @@ import { Fragment, useRef } from 'react'
 import { EASE, Magnetic, Reveal, spring, DRAW_EASE } from '../lib/motion.jsx'
 
 const WORDS = 'We run on the same system we build for you.'.split(' ')
-const STRIP = [['01', 'Discover', 'Learn how you run'], ['02', 'Build', 'Shaped to your operation'], ['03', 'Grow', 'Guided by AI insights'], ['04', 'Support', 'Retainer, always improving']]
+const STRIP = [['01', 'Discover', 'Learn how you run'], ['02', 'Build', 'Shaped to your operation'], ['03', 'Grow', 'Guided by super intelligence (AI)'], ['04', 'Support', 'Retainer, always improving']]
 
 export default function Hero() {
   const ref = useRef(null)

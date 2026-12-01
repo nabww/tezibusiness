@@ -50,7 +50,7 @@ const ART = {
 const STEPS = [
   ['discover', '01', 'Discover', 'We learn how your business actually runs: the counter, the stock room, the books.', 'Findings + scoped proposal'],
   ['build', '02', 'Build', 'A system shaped around your operation, with locked scope and no surprises.', 'Your system, live'],
-  ['grow', '03', 'Grow', 'More volume, customers and branches, guided by dashboards and AI suggestions drawn from your own data.', 'Insights that guide growth'],
+  ['grow', '03', 'Grow', 'More volume, customers and branches, guided by super intelligence (AI) working on your own data.', 'Insights that guide growth'],
   ['support', '04', 'Support', 'A retainer keeps it running, improving and in step with the business.', 'Always improving'],
 ]
 

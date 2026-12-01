@@ -38,6 +38,7 @@ export default function App() {
   useSmoothScroll()
   return (
     <MotionConfig reducedMotion="user">
+      <a className="skip" href="#main">Skip to content</a>
       <ScrollProgress />
       <Nav />
       <main id="main">
