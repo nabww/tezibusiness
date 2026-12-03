@@ -1,0 +1,54 @@
+# Production Compose file for tezibusiness.com.
+#
+# One service, its own Compose project ("tezibusiness") and default network. It does not
+# use or depend on the Care or POS containers, networks or volumes, and has no fixed IPs.
+# The site is only reachable on 127.0.0.1:${TEZI_HTTP_PORT}; the host Nginx publishes it.
+#
+# Variables (shell environment or an optional, untracked .env next to this file; see .env.example):
+#   TEZI_HTTP_PORT  host port on 127.0.0.1 (default 9007)
+#   TEZI_IMAGE_TAG  image tag to build/run (deploy.sh sets this to the commit SHA)
+#   TEZI_GIT_SHA    commit recorded in the image label (deploy.sh sets this)
+#
+# Normally driven by ./deploy.sh. Manual use:
+#   docker compose build web && docker compose up -d web
+
+name: tezibusiness
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GIT_SHA: ${TEZI_GIT_SHA:-unknown}
+    image: tezibusiness-web:${TEZI_IMAGE_TAG:-latest}
+    container_name: tezibusiness-web
+    restart: unless-stopped
+    ports:
+      # Loopback only: never publicly exposed. Host port configurable, container listens on 80.
+      - "127.0.0.1:${TEZI_HTTP_PORT:-9007}:80"
+    # Nginx runs as uid 101 with no capabilities; the sysctl lets it bind port 80 without
+    # NET_BIND_SERVICE (Docker's default, made explicit here).
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /var/cache/nginx:size=16m,mode=1777
+    mem_limit: 256m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/ | grep -q '<div id=\"root\">' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

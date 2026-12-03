@@ -1,0 +1,30 @@
+# Keep the build context small and free of secrets. Only package*.json, index.html,
+# vite.config.js, public/, src/ and docker/ are needed to build the image.
+.git
+.github
+node_modules
+dist
+dist-ssr
+coverage
+*.log
+
+# Local / production environment files must never reach the image
+.env
+.env.*
+*.local
+
+# Deployment and documentation files are not part of the site
+compose.yaml
+docker-compose*.yml
+Dockerfile
+.dockerignore
+deploy.sh
+deploy/
+scripts/
+*.md
+
+# Editor / OS clutter
+.vscode
+.idea
+.DS_Store
+*.sw?

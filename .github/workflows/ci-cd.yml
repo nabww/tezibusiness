@@ -1,0 +1,174 @@
+# CI/CD for tezibusiness.com
+#
+# - Pull requests into main: validate only (lint, tests/type-check if defined, build,
+#   Docker image build + container smoke test). Never deploys.
+# - Pushes to main (including merged pull requests): same validation, then - only if it
+#   passed - SSH to the VPS and run deploy.sh for exactly this commit.
+# - Manual "Run workflow" on main: validate + deploy (useful to redeploy).
+#
+# Required repository secrets: VPS_HOST, VPS_USER, VPS_SSH_PRIVATE_KEY, VPS_SSH_KNOWN_HOSTS.
+# Optional repository variables: VPS_DEPLOY_PATH (default /var/www/tezibusiness), VPS_SSH_PORT (default 22).
+# See DEPLOYMENT.md.
+
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # PRs: a new push cancels the previous run. main: runs queue (never cancelled mid-deploy).
+  group: ci-cd-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Validate (lint, build, container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check (if defined)
+        run: npm run typecheck --if-present
+
+      - name: Tests (if defined)
+        run: npm test --if-present
+
+      - name: Production build
+        run: npm run build
+
+      - name: Check shell scripts
+        run: bash -n deploy.sh && bash -n scripts/smoke-test.sh
+
+      - name: Validate compose file
+        run: docker compose config --quiet
+
+      - name: Build production image
+        env:
+          TEZI_IMAGE_TAG: ci
+          TEZI_GIT_SHA: ${{ github.sha }}
+        run: docker compose build --pull web
+
+      - name: Start container and wait for health check
+        env:
+          TEZI_IMAGE_TAG: ci
+        run: |
+          docker compose up -d --no-build web
+          for _ in $(seq 1 40); do
+            state="$(docker inspect --format '{{.State.Status}}/{{.State.Health.Status}}' tezibusiness-web)"
+            echo "state: $state"
+            [ "$state" = "running/healthy" ] && exit 0
+            case "$state" in running/starting|created/*) sleep 3 ;; *) break ;; esac
+          done
+          echo "::error::container did not become healthy"
+          docker compose ps -a
+          docker logs tezibusiness-web
+          exit 1
+
+      - name: HTTP smoke test
+        run: scripts/smoke-test.sh http://127.0.0.1:9007
+
+      - name: Container logs and cleanup
+        if: always()
+        env:
+          TEZI_IMAGE_TAG: ci
+        run: |
+          docker logs --tail 50 tezibusiness-web 2>&1 || true
+          docker compose down --remove-orphans || true
+
+  deploy:
+    name: Deploy to VPS
+    needs: validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://tezibusiness.com
+    concurrency:
+      # One deployment at a time; a newer one waits instead of cancelling a running one.
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH || '/var/www/tezibusiness' }}
+      SSH_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
+    steps:
+      - name: Configure SSH (pinned host key)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for v in VPS_HOST VPS_USER VPS_SSH_PRIVATE_KEY VPS_SSH_KNOWN_HOSTS; do
+            [ -n "${!v}" ] || { echo "::error::secret $v is not set"; exit 1; }
+          done
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "::error::VPS_DEPLOY_PATH must be an absolute path without spaces"; exit 1; }
+          [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || { echo "::error::VPS_SSH_PORT must be a number"; exit 1; }
+
+          install -m 700 -d "$HOME/.ssh"
+          (umask 077 && printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key")
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts_pinned"
+
+          # Validate without echoing secrets: the key must parse (and have no passphrase).
+          ssh-keygen -y -f "$HOME/.ssh/deploy_key" > /dev/null \
+            || { echo "::error::VPS_SSH_PRIVATE_KEY is not a valid unencrypted private key"; exit 1; }
+          # Public host key fingerprints are not secret; logging them helps when the VPS key changes.
+          echo "Pinned host keys:"
+          ssh-keygen -l -f "$HOME/.ssh/known_hosts_pinned"
+          lookup="$VPS_HOST"; [ "$SSH_PORT" = 22 ] || lookup="[$VPS_HOST]:$SSH_PORT"
+          ssh-keygen -F "$lookup" -f "$HOME/.ssh/known_hosts_pinned" > /dev/null \
+            || { echo "::error::VPS_SSH_KNOWN_HOSTS has no entry for the configured host/port"; exit 1; }
+
+          cat > "$HOME/.ssh/config" <<EOF
+          Host tezi-vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port $SSH_PORT
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            UserKnownHostsFile ~/.ssh/known_hosts_pinned
+            GlobalKnownHostsFile /dev/null
+            StrictHostKeyChecking yes
+            UpdateHostKeys no
+            CheckHostIP no
+            BatchMode yes
+            ConnectTimeout 20
+            ServerAliveInterval 30
+            ServerAliveCountMax 4
+          EOF
+          chmod 600 "$HOME/.ssh/config"
+
+      - name: Run deploy.sh on the VPS
+        run: |
+          # Expanded locally on purpose: the remote command is "<path>/deploy.sh --ref <sha>",
+          # which also matches what the authorized_keys forced command accepts.
+          # shellcheck disable=SC2029
+          ssh tezi-vps "$DEPLOY_PATH/deploy.sh --ref $GITHUB_SHA"
+
+      - name: Remove SSH credentials
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key" "$HOME/.ssh/config" "$HOME/.ssh/known_hosts_pinned"

@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment files (never commit; .env.example is the template)
+.env
+.env.*
+!.env.example

@@ -39,35 +39,48 @@ It does not start a server or deploy anything.
 
 ## Deploying to tezibusiness.com
 
-The site is hosted at **https://tezibusiness.com** on shared hosting (Apache behind nginx, Let's Encrypt SSL already active for `tezibusiness.com` and `www`).
+Production runs as a Docker container (static build served by unprivileged Nginx) on the VPS,
+behind the VPS's host Nginx, which handles TLS for `tezibusiness.com` and `www`. Every push or
+merge to `main` is validated and deployed automatically by GitHub Actions
+(`.github/workflows/ci-cd.yml` → `deploy.sh` on the VPS). Pull requests are validated only.
 
-1. Run `npm run build`.
-2. Open the hosting control panel's File Manager (or connect over FTP) and go to `public_html/`.
-3. Delete the host's default "Website coming soon" files (e.g. the existing `index.html`/`default.html`).
-4. Upload **everything inside** `dist/` (not the `dist` folder itself) into `public_html/`. Turn on "Show hidden files" so `.htaccess` is uploaded too.
-5. Visit https://tezibusiness.com and hard-refresh (Ctrl+F5).
+See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the VPS and GitHub setup, DNS/TLS, rollback and
+troubleshooting. Quick local check of the production image:
 
-To update the site later, rebuild and upload `dist/` again; delete old files in `public_html/assets/` first so stale bundles don't pile up.
+```bash
+docker compose build web && docker compose up -d web   # http://127.0.0.1:9007
+scripts/smoke-test.sh
+docker compose down
+```
 
-Files added for this domain (all in `public/`, copied into `dist/` by the build):
+The site has no environment variables and no secrets; anything added as `VITE_*` would be
+public in the built JavaScript.
+
+Files in `public/` that are copied into the build:
 
 | File | Purpose |
 | --- | --- |
-| `.htaccess` | Redirects `http://` and `www.` to `https://tezibusiness.com`, gzip, long caching for hashed `assets/`, no-cache for `index.html`, basic security headers, 404s fall back to the homepage. |
+| `.htaccess` | Legacy Apache config from the previous shared hosting. Not used (and not shipped) by the Docker image; the same redirects, caching and headers live in `docker/nginx/` and `deploy/nginx/`. |
 | `robots.txt` | Allows search engines and points them at the sitemap. |
 | `sitemap.xml` | Lists `https://tezibusiness.com/`. Update `<lastmod>` when content changes. |
 | `og-image.png` | 1200×630 preview image shown when the link is shared on WhatsApp, LinkedIn, X, Facebook, etc. |
 
 `index.html` also has the canonical URL and Open Graph / Twitter tags pointing at `https://tezibusiness.com/`.
 
-If the domain ever changes, update those URLs in `index.html`, `.htaccess`, `robots.txt` and `sitemap.xml`. If the site loops between redirects after upload, the host's proxy isn't reporting HTTPS to Apache; remove the first `RewriteCond`/`RewriteRule` pair in `.htaccess` and enable "Force HTTPS" in the control panel instead.
+If the domain ever changes, update those URLs in `index.html`, `robots.txt`, `sitemap.xml` and the host Nginx config in `deploy/nginx/`.
 
 ## Project structure
 
 ```
 index.html            page shell, title, meta description, favicon links
+Dockerfile, compose.yaml, .dockerignore   production container (see DEPLOYMENT.md)
+deploy.sh             deployment script run on the VPS
+scripts/smoke-test.sh HTTP checks for the running container
+docker/nginx/         Nginx config inside the container
+deploy/nginx/         host Nginx site config for the VPS
+.github/workflows/    CI (pull requests) and CI + deploy (main)
 public/               copied as-is into dist/
-  .htaccess           Apache redirects, caching, headers
+  .htaccess           legacy Apache config (old shared hosting, not used in Docker)
   robots.txt, sitemap.xml  search-engine files
   og-image.png        link-preview image
   tezi-logo.png       nav logo (black wordmark, orange dot)
